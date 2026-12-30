@@ -1,0 +1,263 @@
+@part La logique floue | Mettre une phrase dans une machine.
+# ensembles | Ensembles flous | Entre vrai et faux
+lead: À 1,80 m, on est grand. À 1,79 m, on ne l'est plus ? La logique ordinaire répond oui. La logique floue trouve la question mal posée.
+but: Définir une variable linguistique et calculer des degrés.
+prep: Des bases de Python.
+@sim hero
+Ce camion se gare en marche arrière. Aucune équation de trajectoire : 35 phrases du genre « si je suis à gauche du quai et presque droit, braquer un peu ». Change le départ. Tu écriras ce programme dans le premier projet.
+## Le degré d'appartenance
+Un ensemble ordinaire répond 0 ou 1. Un ensemble **flou** répond par un nombre $\mu$ entre 0 et 1.
+@sim temperature
+> **Ce n'est pas une probabilité.** « Il fait tiède à 0,7 » ne dit pas qu'il y a 70 chances sur 100 qu'il fasse tiède. La température est connue exactement. C'est le **mot** qui est vague.
+## Les opérations
+@table Opération | Formule | Variante
+ET | $\min(a, b)$ | $a \cdot b$
+OU | $\max(a, b)$ | $a + b - ab$
+NON | $1 - a$ |
+@end
+@code 01_ensembles.py
+## Bien découper
+- Des triangles ou des trapèzes suffisent presque toujours.
+- Fais-les se croiser à 0,5, avec une somme égale à 1 : les réglages deviennent faciles.
+- Trois à sept mots par variable. Au-delà, personne ne sait plus les distinguer.
+? $\mu_{grand} = 0{,}6$ et $\mu_{lourd} = 0{,}3$. « Grand et non lourd » ? | $\min(0{,}6 ; 0{,}7) = 0{,}6$.
+? Triangle de sommet 20, pieds 10 et 30. Degré à 26 ? | $(30-26)/10 = 0{,}4$.
+# regles | Les règles | Le raisonnement de Mamdani
+lead: Cinq phrases suffisent à conduire un robot. Reste à en tirer un seul nombre : la vitesse.
+but: Dérouler à la main un calcul flou complet.
+prep: Ensembles flous.
+@flow Fuzzifier::mesure vers degrés | Appliquer::chaque règle, à son degré | Agréger::réunir les conclusions | Défuzzifier::un seul nombre
+@sim mamdani
+La hauteur de chaque forme est le degré de sa règle. Le trait est le **centre de gravité** de l'ensemble :
+= y^* = \frac{\int y\,\mu(y)\,dy}{\int \mu(y)\,dy}
+@code 02_mamdani.py
+## Regarde la première ligne du tableau
+À **10 cm du mur, le robot avance encore à 0,17 m/s**. La règle dit pourtant « arrêt ».
+Le centre de gravité d'un triangle qui va de 0 à 0,5 n'est pas 0 : il est à 0,17. Cette méthode **n'atteint jamais les extrêmes**. Beaucoup de projets d'étudiants se cognent au mur pour cette raison.
+> Trois remèdes : prolonger l'ensemble « arrêt » du côté négatif, prendre des nombres comme conclusions (leçon suivante), ou garder un arrêt de sécurité séparé. Le dernier est obligatoire dans tous les cas.
+? Deux règles donnent « lent » aux degrés 0,3 et 0,67. Degré final de « lent » ? | Le maximum : 0,67.
+? 3 variables d'entrée, 5 mots chacune. Combien de règles possibles ? | $5^3 = 125$. C'est la **malédiction de la dimension** : on découpe en petits contrôleurs de deux entrées.
+# sugeno | Sugeno | Des conclusions en chiffres
+lead: Et si, au lieu de conclure « vite », la règle concluait « 0,8 m/s », ou même une petite formule ?
+but: Calculer une sortie de Sugeno et comprendre pourquoi elle est si pratique.
+prep: Les règles.
+= y = \frac{\sum_i w_i\, z_i}{\sum_i w_i} \qquad z_i = p_i x + q_i
+C'est une moyenne pondérée. Plus d'intégrale, donc un calcul rapide, même sur un microcontrôleur.
+@code 03_sugeno.py
+Cinq règles à conclusions droites suivent un sinus à 0,023 près. **Chaque règle est un petit modèle local**, et la logique floue passe de l'un à l'autre sans marche.
+Regarde aussi la deuxième ligne : les tangentes, pourtant « exactes » en leur point, font à peine mieux que des constantes. Un bon modèle local ne fait pas un bon mélange. Il faut régler les conclusions **ensemble**, par moindres carrés.
+@table | Mamdani | Sugeno
+Conclusion | Un mot | Un nombre ou une formule
+Lisible par un non-spécialiste | Oui | Un peu moins
+Atteint les extrêmes | Non | Oui
+Apprentissage automatique | Difficile | Facile : la sortie est linéaire en $p$ et $q$
+@end
+? $w = (0{,}2 ; 0{,}8)$, $z = (10 ; 20)$. Sortie ? | $(2 + 16)/1 = 18$.
+? Que faire si aucune règle n'est active ? | Le dénominateur est nul. Il faut couvrir tout le domaine, et prévoir une valeur sûre.
+# regulateur | Commander | Le flou dans une boucle
+lead: Un régulateur flou n'est pas magique. C'est une surface : à chaque écart et à chaque variation, une commande. Toute la question est de savoir quand cette surface vaut mieux qu'un PID.
+but: Construire une table de règles et adapter un réglage à l'état du système.
+prep: Sugeno. Le module Théorie de commande.
+@code 04_regulateur.py
+## Premier usage : la table
+Lis la première partie. Autour de zéro, la surface est presque plane : c'est un PD ordinaire. Loin de zéro, elle sature en douceur. **Un régulateur flou à deux entrées est un PD non linéaire.**
+> **Le conseil honnête** : si un PID marche, garde le PID. Il a trois réglages, le flou en a vingt-cinq, et l'on sait prouver la stabilité du premier bien plus facilement.
+## Second usage : adapter les gains
+Une cuve conique est étroite en bas, large en haut. Le même litre fait monter le niveau vingt fois plus en bas. Un seul réglage ne peut pas convenir partout.
+Trois règles suffisent : « si le niveau est bas, un gain faible »… **En bas, le dépassement est divisé par quatre. En haut, la réponse est trois fois plus rapide.** Le prix : en bas, le système finit plus lentement.
+C'est l'usage le plus utile dans l'industrie : un régulateur classique, et le savoir de l'opérateur pour choisir ses gains.
+## Mettre à l'échelle
+Ramène toujours les entrées entre −1 et 1 avant la table. Régler revient alors à changer trois gains d'échelle, au lieu de déplacer quinze triangles.
+? La sortie oscille autour de la consigne. Quel gain d'échelle toucher ? | Augmenter celui de la variation, ou baisser celui de la sortie.
+? Un collègue veut un régulateur flou « parce que c'est de l'IA ». | Demande ce que le PID ne sait pas faire ici. S'il n'y a pas de réponse, il n'y a pas de raison.
+@part Les réseaux de neurones | Laisser la machine régler ses poids.
+# neurone | Le neurone | Tracer une droite
+lead: Une somme pondérée, un seuil. Le neurone artificiel tient en une ligne. En 1969, un livre montra qu'il ne savait pas faire un simple OU exclusif, et la recherche ralentit pendant des années.
+but: Comprendre ce qu'un neurone sépare, et ce qu'il ne peut pas séparer.
+prep: Des bases de Python.
+= s = f(w_1 x_1 + w_2 x_2 + b)
+Le changement se produit sur $w_1 x_1 + w_2 x_2 + b = 0$ : **une droite**. Les poids donnent sa direction, le biais la déplace.
+@sim neurone
+Essaie de séparer le OU exclusif. Prends ton temps. Puis lis la suite.
+@code 05_neurone.py
+Le perceptron corrige ses poids après chaque erreur. Si une droite existe, il la trouve toujours. Sinon, il tourne sans fin.
+**Deux neurones cachés** résolvent le problème : l'un détecte « au moins un », l'autre « les deux ». Le neurone de sortie fait la différence. Les couches transforment l'espace jusqu'à ce qu'une droite suffise.
+? Combien de droites faut-il pour enfermer un triangle ? | Trois, donc trois neurones cachés et un ET en sortie.
+? Sans fonction $f$, que valent dix couches ? | Une seule : un produit de matrices est une matrice.
+# retropropagation | Apprendre | La rétropropagation
+lead: Mille poids, une erreur. Lequel est responsable, et de combien ? La règle de dérivation en chaîne répond pour tous, en un seul passage.
+but: Dérouler la rétropropagation à la main et vérifier un gradient.
+prep: Le neurone. Les dérivées composées.
+Prends deux poids à la suite : $h = \tanh(w_1 x)$, $s = w_2 h$, coût $J = (s - y)^2$. On remonte :
+= \frac{\partial J}{\partial s} = 2(s-y) \qquad \frac{\partial J}{\partial w_2} = \frac{\partial J}{\partial s}\,h \qquad \frac{\partial J}{\partial w_1} = \frac{\partial J}{\partial s}\,w_2\,(1-h^2)\,x
+Chaque dérivée réutilise la précédente. Voilà pourquoi le retour coûte à peine plus cher que l'aller.
+@snippet reseau.py, le cœur du retour
+for i in reversed(range(len(self.W))):
+    d = dy * derivee_activation(i)       # à travers la fonction
+    gW.insert(0, self.a[i].T @ d)        # gradient des poids
+    dy = d @ self.W[i].T                 # vers la couche d'avant
+@end
+@code 06_retropropagation.py
+**Vérifie toujours** un gradient écrit à la main, en bougeant chaque poids d'un cent-millième. Un écart de $10^{-10}$ : c'est juste. Un signe faux ne fait pas planter le programme, il le fait seulement mal apprendre.
+## Le gradient qui disparaît
+À chaque couche, le signal du retour est multiplié par les poids. Trop petits : après 30 couches, il est divisé par un **milliard**. La première couche n'apprend rien. Trop grands : il grossit, et les neurones saturent.
+= \text{variance des poids} = \frac{1}{n_{entrées}}\ (\tanh) \qquad \frac{2}{n_{entrées}}\ (\text{ReLU})
+Même bien choisis, il perd ici un facteur 16 sur 30 couches. Les réseaux très profonds ajoutent donc des **raccourcis** entre couches, et une normalisation.
+? $J = (w x - y)^2$, $w = 3$, $x = 2$, $y = 4$. Gradient ? Nouveau poids avec un pas de 0,1 ? | $2(6-4)\times2 = 8$. $w = 3 - 0{,}8 = 2{,}2$.
+? Tous les poids sont mis à zéro au départ. Problème ? | Tous les neurones d'une couche reçoivent le même gradient et restent identiques pour toujours.
+# entrainer | Entraîner | Assez, mais pas trop
+lead: Un réseau assez grand peut apprendre n'importe quelle courbe. Il peut aussi apprendre le bruit, et ne rien savoir un pas plus loin.
+but: Choisir une taille, éviter le surapprentissage, connaître les limites.
+prep: Apprendre.
+@sim courbe
+@code 07_approximer.py
+## Trois leçons dans ces chiffres
+- **La taille** : de 2 à 4 neurones par couche, l'erreur est divisée par cinq. De 8 à 32, elle ne bouge plus. Douze fois plus de poids, pour rien.
+- **Hors du domaine** : entre 3 et 5, l'erreur est neuf fois plus grande. Un réseau **interpole**, il n'extrapole pas.
+- **Peu d'exemples** : presque parfait sur les 12 points, mauvais ailleurs. Pénaliser les grands poids aide un peu. Avoir plus de données aide beaucoup plus.
+## La recette
+@table Étape | Conseil
+Entrées | Centrer et réduire, toujours
+Taille | Commencer petit, une ou deux couches de 16 à 64
+Algorithme | Adam, pas de 0,001 à 0,01
+Données | 70 % pour apprendre, 15 % pour choisir, 15 % pour juger
+Arrêt | Quand l'erreur de validation remonte
+@end
+> **Le théorème d'approximation universelle** dit qu'un réseau à une couche cachée peut approcher toute fonction continue sur un domaine borné. Il ne dit ni combien de neurones, ni si l'apprentissage les trouvera.
+## Les grandes familles
+@table Réseau | Idée | Usage
+Dense | Tout est relié à tout | Mesures, commande
+Convolutif | Le même filtre partout dans l'image | Vision
+Récurrent | Une mémoire du passé | Séries temporelles
+Transformeur | Chaque élément regarde les autres | Texte, et de plus en plus la vision
+@end
+? L'erreur d'apprentissage vaut 0,01, celle de validation 0,4. Diagnostic ? | Surapprentissage : plus de données, moins de poids, régularisation.
+? Les deux valent 0,4. | Sous-apprentissage : réseau trop petit, pas mal choisi, ou entrées qui ne contiennent pas l'information.
+# neuroflou | Le neuro-flou | Des règles qui s'apprennent
+lead: Le flou se lit, mais se règle à la main. Le réseau s'apprend, mais ne s'explique pas. Peut-on avoir les deux ?
+but: Comprendre ANFIS et l'apprentissage en deux temps.
+prep: Sugeno, apprendre.
+Un contrôleur de Sugeno se dessine comme un réseau de cinq couches.
+@flow 1. Degrés::les ensembles flous | 2. Produit::poids de chaque règle | 3. Normaliser::diviser par la somme | 4. Conclusion::p x + q | 5. Somme::la sortie
+Toutes ces opérations se dérivent. La rétropropagation peut donc déplacer les ensembles flous.
+## Deux apprentissages alternés
+- **Conclusions** : à ensembles fixés, la sortie est linéaire en $p$ et $q$. Les moindres carrés donnent la meilleure réponse d'un coup.
+- **Prémisses** : le centre et la largeur de chaque ensemble, par descente de gradient.
+C'est la méthode **ANFIS**. Le troisième projet l'applique à un moteur réel dans son principe.
+@table | Flou à la main | Réseau | Neuro-flou
+Il faut | Un expert | Beaucoup de données | Un peu des deux
+On peut lire | Oui | Non | En partie
+Beaucoup d'entrées | Non | Oui | Non
+@end
+> Après apprentissage, les règles restent des phrases, mais les ensembles peuvent se chevaucher bizarrement. **Relis-les.** Si une règle n'a plus de sens, l'avantage a disparu.
+? 2 entrées, 3 ensembles chacune, conclusions $p x + q y + r$. Combien de paramètres ? | 9 règles × 3 = 27, plus 6 ensembles × 2 = 12 : 39.
+? Pourquoi ne pas tout apprendre par gradient ? | Ce serait plus lent, et pourrait finir dans un mauvais creux, alors que la moitié du problème a une solution exacte.
+@part Projets | Trois programmes, mesurés.
+# projet1 | Garer un camion | Projet 1 : la marche arrière
+lead: Un exemple célèbre, proposé par Bart Kosko. Reculer jusqu'à un quai, droit et centré, sans jamais calculer de trajectoire.
+but: Écrire 35 règles et les mettre à l'épreuve.
+prep: Sugeno.
+## Les variables
+- La position latérale $x$, de 0 à 100. Le quai est à 50.
+- L'angle $\varphi$ du camion : 90° quand il est droit.
+- La sortie : le braquage, de −30 à 30°.
+Le mouvement suit le modèle de la bicyclette : $\Delta\varphi = \tan\theta / b$ par mètre parcouru.
+@code projet1_camion.py
+@table Lecture d'une ligne | Sens
+RV, presque droit, penché à droite | À gauche du quai : braquer pour rester penché. À droite : se redresser franchement
+VE, droit | À gauche : pencher à droite. Au centre : ne rien faire
+@end
+## Ce que montre l'essai
+À 90 m du quai, **300 départs sur 300** réussissent, même dos au quai, même avec des capteurs bruités. À 50 m, un tiers seulement. À 30 m, presque aucun : **la place manque**. Un vrai conducteur avancerait pour recommencer. Notre camion ne sait pas le faire, car aucune règle n'en parle.
+On retire les règles une par une : 31 sur 35 peuvent disparaître sans dégât. Les voisines compensent. Mais les deux règles « presque au centre, et droit » sont vitales.
+> Un système flou se **dégrade en douceur**. C'est une vraie qualité. C'est aussi un danger : une règle fausse peut passer inaperçue longtemps.
+? Pourquoi $y$, la distance au quai, n'est-elle pas une entrée ? | Pour simplifier : on suppose qu'il y a assez de place. L'ajouter triplerait le nombre de règles.
+? À toi : autorise la marche avant. | Une sortie de plus, « sens », et une entrée de distance : si près du quai et mal placé, avancer en braquant à l'inverse.
+# projet2 | Bras de robot | Projet 2 : la cinématique inverse apprise
+lead: Où placer les deux moteurs pour atteindre ce point ? Un réseau peut l'apprendre avec des exemples. À condition de ne pas lui poser une question qui a deux réponses.
+but: Reconnaître un problème mal posé, et combiner réseau et modèle.
+prep: Entraîner. La cinématique d'un bras à deux axes.
+@code projet2_bras.py
+## Lire les cinq lignes
+- **Deux coudes mélangés : 148 mm d'erreur.** Le même point peut s'atteindre coude en haut ou en bas. Le réseau répond la **moyenne** des deux, qui n'atteint rien. Ce n'est pas un manque de neurones : la question est mauvaise.
+- **Un seul coude : 4,4 mm.**
+- **Punir l'erreur de position**, et non d'angle : 0,9 mm. On fait remonter le gradient à travers les équations du bras. On apprend ce qui compte vraiment.
+- **Un pas de Newton** ensuite : environ un micromètre.
+- **Newton seul, un pas, départ fixe** : 60 mm. Il lui faut un bon point de départ.
+> **La leçon générale** : le réseau donne vite une réponse approchée, le modèle la rend exacte. Chacun fait ce qu'il sait faire.
+## Le silence dangereux
+Pour un point **hors de portée**, le réseau donne quand même deux angles, avec aplomb. Il faut vérifier avant ($d \le L_1 + L_2$) et après, avec la cinématique directe.
+? Pour deux axes, il existe une formule exacte. Pourquoi un réseau ? | Pour apprendre. L'intérêt réel vient avec 6 ou 7 axes, ou un bras souple sans formule.
+? Comment donner les deux solutions ? | Deux réseaux, un par coude, ou une entrée de plus qui choisit le coude.
+# projet3 | Frottement | Projet 3 : un moteur sans à-coups
+lead: À basse vitesse, un moteur colle, puis saute. Ce frottement n'a pas de formule simple. Sept règles apprises sur des mesures vont le décrire.
+but: Apprendre un modèle neuro-flou et l'utiliser dans une boucle.
+prep: Le neuro-flou.
+Le frottement est fort au démarrage, plus faible en mouvement lent, puis croît avec la vitesse : c'est l'effet **Stribeck**. On mesure le couple à différentes vitesses constantes, avec du bruit.
+@code projet3_frottement.py
+## Ce que montre l'essai
+Le modèle neuro-flou est presque deux fois plus juste que le modèle classique. Dans la boucle, on ajoute ce couple **à l'avance**, d'après la vitesse voulue :
+@table Commande | Erreur moyenne
+PD seul | 5,79°
+PD et modèle classique | 1,34°
+PD et neuro-flou | 0,71°
+@end
+La plus grande partie du gain vient de l'**idée** de compenser, même grossièrement. Le modèle appris divise encore l'erreur par deux. Mais l'erreur **maximale**, elle, ne baisse presque pas : elle a lieu au changement de sens, où le frottement saute.
+## Les règles se lisent-elles ?
+« Si la vitesse est proche de 1,34, le frottement vaut environ −0,14 w + 1,06 » : oui, il baisse doucement. Celles autour de zéro ont des pentes énormes, car le saut est presque vertical. Elles n'ont de sens qu'ensemble.
+> Compenser trop de frottement rend un moteur **instable** : il se met à vibrer tout seul. En pratique, on compense 80 à 90 %. Et le frottement change avec la température : il faut réapprendre.
+? Pourquoi utiliser la vitesse voulue et non la vitesse mesurée ? | La mesure est bruitée et change de signe sans arrêt près de zéro : la commande claquerait.
+? Une alternative au modèle ? | Une action intégrale. Elle corrige sans modèle, mais réagit en retard à chaque changement de sens.
+@part Réviser | Pour l'examen et pour plus tard.
+# examen | Examen corrigé | Un sujet d'examen, corrigé
+lead: Un ventilateur piloté par la température. Cherche avant d'ouvrir.
+but: Enchaîner les méthodes du cours.
+prep: Toutes les leçons.
+## Le sujet
+Température : froid (sommet 15), bon (22), chaud (29), triangles qui se croisent à 0,5. Sugeno : si froid, 0 % ; si bon, 30 % ; si chaud, 100 %.
+? 1. Degrés à 24 °C ? | Bon : $5/7 = 0{,}714$. Chaud : $2/7 = 0{,}286$. Froid : 0.
+? 2. Vitesse du ventilateur à 24 °C ? | $0{,}714\times30 + 0{,}286\times100 = 50$ %.
+? 3. Et à 35 °C ? | Chaud est prolongé à 1 : 100 %.
+? 4. On ajoute l'humidité, 3 mots. Combien de règles au plus ? | 9.
+? 5. En Mamdani, le ventilateur s'arrêterait-il vraiment à 10 °C ? | Non, si « arrêt » est un triangle de 0 à 30 % : son centre de gravité est à 10 %.
+? 6. Neurone : $w = (2, -1)$, $b = -1$. Sortie pour $(1, 0)$ et $(1, 1)$ avec un seuil ? | $2-1 = 1 > 0$ : 1. Puis $2-1-1 = 0$ : 0.
+? 7. $s = w\,x$, $x = 3$, $w = 1$, cible 6. Un pas de descente de 0,05 ? | $\partial J/\partial w = 2(3-6)\times3 = -18$. $w = 1 + 0{,}9 = 1{,}9$.
+? 8. Réseau 4 entrées, 10 cachés, 2 sorties. Nombre de poids, biais compris ? | $4\times10+10 + 10\times2+2 = 72$.
+? 9. 50 exemples pour ces 72 paramètres. Avis ? | Risque fort de surapprentissage : réduire le réseau, régulariser, valider.
+? 10. Pour ce ventilateur, flou, réseau ou simple seuil ? | Un seuil avec hystérésis suffit souvent. Le flou apporte une variation douce et silencieuse. Un réseau n'apporte rien.
+# memo | Formulaire | Formulaire et glossaire
+lead: L'essentiel, sur une page.
+but: Retrouver une formule en dix secondes.
+prep: Rien.
+## Formules
+@table Sujet | Formule
+Triangle $(a, b, c)$ | $\max(0, \min(\frac{x-a}{b-a}, \frac{c-x}{c-b}))$
+ET, OU, NON | $\min$, $\max$, $1-\mu$
+Mamdani | $\int y\mu\,/\int\mu$
+Sugeno | $\sum w_i z_i / \sum w_i$
+Neurone | $f(\sum w_i x_i + b)$
+Dérivée de tanh | $1 - \tanh^2$
+Descente | $w \leftarrow w - \eta\,\partial J/\partial w$
+Poids d'une couche | $n_{entrées}\,n_{sorties} + n_{sorties}$
+Poids initiaux | Variance $1/n$ (tanh), $2/n$ (ReLU)
+@end
+## Lequel choisir ?
+@table Situation | Outil
+Système connu et presque linéaire | PID
+Savoir d'expert, peu de mesures | Flou
+Gains à changer selon l'état | Flou qui règle un PID
+Beaucoup de mesures, pas de modèle | Réseau
+Peu de mesures, besoin de lire | Neuro-flou
+Sécurité | Aucun des deux seul : une limite câblée
+@end
+## Glossaire
+@table Mot | Sens | En anglais
+Fonction d'appartenance | Degré selon la valeur | membership function
+Fuzzification | Mesure vers degrés | fuzzification
+Défuzzification | Conclusions vers nombre | defuzzification
+Poids, biais | Paramètres du neurone | weights, bias
+Rétropropagation | Calcul des gradients | backpropagation
+Pas d'apprentissage | Longueur d'un pas | learning rate
+Surapprentissage | Apprendre le bruit | overfitting
+Anticipation | Commande ajoutée à l'avance | feedforward
+@end
